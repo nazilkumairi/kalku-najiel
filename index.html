@@ -1,0 +1,159 @@
+<!doctype html>
+
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kalkulator Sederhana</title>
+  <style>
+    :root{
+      --bg:#0f1724; --panel:#111827; --accent:#7c3aed; --btn:#1f2937; --txt:#e6eef8;
+      --btn-shadow:rgba(0,0,0,0.4);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:linear-gradient(180deg,#071028 0%, #081428 60%); display:flex; align-items:center; justify-content:center; padding:24px; color:var(--txt)
+    }
+    .calculator{
+      width:360px; max-width:100%; background:linear-gradient(180deg,var(--panel),#0b1220); border-radius:16px; box-shadow:0 10px 30px var(--btn-shadow); padding:20px;
+    }
+    .screen{background:rgba(255,255,255,0.03); padding:18px; border-radius:12px; text-align:right; min-height:72px; display:flex; flex-direction:column; justify-content:center; gap:6px}
+    .history{font-size:14px; color:rgba(230,238,248,0.6); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+    .output{font-size:28px; font-weight:600}.pad{margin-top:16px; display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+button{appearance:none; border:0; background:var(--btn); color:var(--txt); padding:16px; font-size:18px; border-radius:10px; box-shadow:0 6px 10px rgba(2,6,23,0.6); cursor:pointer}
+button.operator{background:linear-gradient(180deg,var(--accent),#5b21b6); font-weight:600}
+button.secondary{background:rgba(255,255,255,0.03)}
+button.equal{grid-column:span 2; background:linear-gradient(180deg,#06b6d4,#0891b2); font-weight:700}
+button:active{transform:translateY(1px)}
+
+@media (max-width:420px){ .calculator{padding:14px} .screen{min-height:64px} button{padding:12px; font-size:16px} }
+
+.meta{display:flex; justify-content:space-between; align-items:center; font-size:12px; color:rgba(230,238,248,0.65); margin-bottom:10px}
+.hint{opacity:0.7}
+
+  </style>
+</head>
+<body>
+  <div class="calculator" role="application" aria-label="Kalkulator">
+    <div class="meta">
+      <div>Kalkulator</div>
+      <div class="hint">Keyboard: 0-9 . + - * / Enter Backspace Esc</div>
+    </div><div class="screen" id="screen" aria-live="polite">
+  <div class="history" id="history">&nbsp;</div>
+  <div class="output" id="output">0</div>
+</div>
+
+<div class="pad" role="group" aria-label="Tombol kalkulator">
+  <button class="secondary" data-action="clear">C</button>
+  <button class="secondary" data-action="back">⌫</button>
+  <button class="secondary" data-action="percent">%</button>
+  <button class="operator" data-value="/">÷</button>
+
+  <button data-value="7">7</button>
+  <button data-value="8">8</button>
+  <button data-value="9">9</button>
+  <button class="operator" data-value="*">×</button>
+
+  <button data-value="4">4</button>
+  <button data-value="5">5</button>
+  <button data-value="6">6</button>
+  <button class="operator" data-value="-">−</button>
+
+  <button data-value="1">1</button>
+  <button data-value="2">2</button>
+  <button data-value="3">3</button>
+  <button class="operator" data-value="+">+</button>
+
+  <button data-value="0" style="grid-column:span 1">0</button>
+  <button data-value=".">.</button>
+  <button class="equal" data-action="equals">=</button>
+</div>
+
+  </div>  <script>
+    const historyEl = document.getElementById('history');
+    const outputEl = document.getElementById('output');
+    let expr = '';
+
+    function updateDisplay(){
+      historyEl.textContent = expr || '';
+      outputEl.textContent = expr ? expr : '0';
+    }
+
+    function append(value){
+      // prevent multiple dots in a number chunk
+      if(value === '.'){
+        // find last token after operator
+        const last = expr.split(/[-+*/]/).pop();
+        if(last.includes('.')) return;
+        if(last === '') expr += '0';
+      }
+      expr += value;
+      updateDisplay();
+    }
+
+    function clearAll(){ expr = ''; updateDisplay(); }
+    function backspace(){ expr = expr.slice(0,-1); updateDisplay(); }
+
+    function applyPercent(){
+      // apply percent to the last number: replace last number with number/100
+      const tokens = expr.match(/(.*?)(\d*\.?\d+)$/);
+      if(!tokens) return;
+      const before = tokens[1] || '';
+      const number = parseFloat(tokens[2]);
+      if(isNaN(number)) return;
+      expr = before + (number/100);
+      updateDisplay();
+    }
+
+    function safeEvaluate(s){
+      // allow only digits, operators, dot, parentheses and spaces
+      if(!/^[0-9+\-*/().\s]+$/.test(s)) throw new Error('Invalid characters');
+      // avoid consecutive operators like ++ -- ** // except negative numbers
+      // simple eval using Function
+      // replace any accidental leading zeros like 00 -> 0 handled by JS
+      return Function('return ('+s+')')();
+    }
+
+    function equals(){
+      if(!expr) return;
+      try{
+        // convert × and ÷ (if any) though we used * and /
+        const sanitized = expr.replace(/×/g,'*').replace(/÷/g,'/');
+        const result = safeEvaluate(sanitized);
+        expr = String(result);
+        updateDisplay();
+      } catch(e){
+        outputEl.textContent = 'Error';
+        setTimeout(()=>{ updateDisplay(); }, 800);
+      }
+    }
+
+    // button handling
+    document.querySelectorAll('button').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const v = btn.getAttribute('data-value');
+        const action = btn.getAttribute('data-action');
+        if(action === 'clear') clearAll();
+        else if(action === 'back') backspace();
+        else if(action === 'percent') applyPercent();
+        else if(action === 'equals') equals();
+        else if(v) append(v);
+      });
+    });
+
+    // keyboard support
+    window.addEventListener('keydown', (e)=>{
+      if(e.key >= '0' && e.key <= '9') append(e.key);
+      else if(['+','-','*','/','(',')','.'].includes(e.key)) append(e.key);
+      else if(e.key === 'Enter') { e.preventDefault(); equals(); }
+      else if(e.key === 'Backspace') backspace();
+      else if(e.key === 'Escape') clearAll();
+      else if(e.key === '%') applyPercent();
+    });
+
+    // init
+    updateDisplay();
+  </script></body>
+</html>
